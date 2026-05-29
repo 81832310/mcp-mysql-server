@@ -37,9 +37,7 @@ export async function tableStats(input: TableStatsInput, config: MysqlConfig) {
 
   sql += ' ORDER BY DATA_LENGTH + INDEX_LENGTH DESC';
 
-  const [rows] = await pool.query<
-    { TABLE_NAME: string; TABLE_ROWS: number; DATA_LENGTH: number; INDEX_LENGTH: number; UPDATE_TIME: string | null; TABLE_COMMENT: string }[]
-  >(sql, params);
+  const [rows] = await pool.query(sql, params) as [any[], any];
 
   return {
     database: db,

@@ -24,15 +24,13 @@ export async function generateSchemaDoc(input: GenerateSchemaDocInput, config: M
     params.push(...input.tables);
   }
 
-  const [tables] = await pool.query<
-    { TABLE_NAME: string; TABLE_COMMENT: string; ENGINE: string; TABLE_ROWS: number }[]
-  >(
+  const [tables] = await pool.query(
     `SELECT TABLE_NAME, TABLE_COMMENT, ENGINE, TABLE_ROWS
      FROM information_schema.TABLES
      WHERE ${tableCondition}
      ORDER BY TABLE_NAME`,
     params
-  );
+  ) as [any[], any];
 
   const lines: string[] = [`# ${db} Database Schema\n`];
 
@@ -50,15 +48,13 @@ export async function generateSchemaDoc(input: GenerateSchemaDocInput, config: M
     if (t.TABLE_COMMENT) lines.push(`> ${t.TABLE_COMMENT}`);
     lines.push('');
 
-    const [columns] = await pool.query<
-      { COLUMN_NAME: string; COLUMN_TYPE: string; IS_NULLABLE: string; COLUMN_DEFAULT: string | null; COLUMN_KEY: string; COLUMN_COMMENT: string }[]
-    >(
+    const [columns] = await pool.query(
       `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, COLUMN_COMMENT
        FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
        ORDER BY ORDINAL_POSITION`,
       [db, t.TABLE_NAME]
-    );
+    ) as [any[], any];
 
     lines.push('| Column | Type | Nullable | Default | Key | Comment |');
     lines.push('|--------|------|----------|---------|-----|---------|');

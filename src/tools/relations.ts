@@ -38,13 +38,13 @@ export async function analyzeRelations(input: AnalyzeRelationsInput, config: Mys
   }> = [];
 
   // 1. Foreign key relations
-  const [fkRows] = await pool.query<FkRow[]>(
+  const [fkRows] = await pool.query(
     `SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME, CONSTRAINT_NAME
      FROM information_schema.KEY_COLUMN_USAGE
      WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
      ORDER BY TABLE_NAME, CONSTRAINT_NAME`,
     [db]
-  );
+  ) as [any[], any];
 
   // Group by constraint
   const fkMap = new Map<string, { from: string; to: string; columns: string[]; referenced: string[] }>();
@@ -69,14 +69,14 @@ export async function analyzeRelations(input: AnalyzeRelationsInput, config: Mys
   }
 
   // 2. Index-based inference: find columns ending with `_id` that have indexes
-  const [idxRows] = await pool.query<IdxRow[]>(
+  const [idxRows] = await pool.query(
     `SELECT s.TABLE_NAME, s.COLUMN_NAME, s.INDEX_NAME
      FROM information_schema.STATISTICS s
      JOIN information_schema.TABLES t ON s.TABLE_SCHEMA = t.TABLE_SCHEMA AND s.TABLE_NAME = t.TABLE_NAME
      WHERE s.TABLE_SCHEMA = ? AND s.COLUMN_NAME LIKE '%\_id' AND s.NON_UNIQUE = 0
      ORDER BY s.TABLE_NAME, s.INDEX_NAME`,
     [db]
-  );
+  ) as [any[], any];
 
   const inferredSet = new Set<string>();
   for (const row of idxRows) {
