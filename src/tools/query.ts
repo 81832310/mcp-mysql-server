@@ -1,16 +1,17 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 import { checkSql, addLimit } from '../utils/sql-guard.js';
 
 export const querySchema = z.object({
   sql: z.string().describe('SQL statement to execute'),
   maxRows: z.number().optional().describe('Override global MAX_ROWS for this query'),
+  profile: z.string().optional().describe('Profile name to use for this query (defaults to current profile)'),
 });
 
 export type QueryInput = z.infer<typeof querySchema>;
 
-export async function executeQuery(input: QueryInput, config: MysqlConfig) {
+export async function executeQuery(input: QueryInput) {
+  const { config, pool } = resolveConn(input.profile);
   const sql = input.sql.trim();
   checkSql(sql, config);
 
@@ -18,7 +19,6 @@ export async function executeQuery(input: QueryInput, config: MysqlConfig) {
   const finalSql = addLimit(sql, maxRows);
 
   const start = Date.now();
-  const pool = getPool();
   const [rows] = await pool.query({ sql: finalSql, timeout: config.queryTimeout, rowsAsArray: false });
   const executionTime = Date.now() - start;
 

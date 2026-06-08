@@ -1,33 +1,19 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 
 export const analyzeRelationsSchema = z.object({
   database: z.string().optional().describe('Database name'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type AnalyzeRelationsInput = z.infer<typeof analyzeRelationsSchema>;
 
-interface FkRow {
-  TABLE_NAME: string;
-  COLUMN_NAME: string;
-  REFERENCED_TABLE_NAME: string;
-  REFERENCED_COLUMN_NAME: string;
-  CONSTRAINT_NAME: string;
-}
-
-interface IdxRow {
-  TABLE_NAME: string;
-  COLUMN_NAME: string;
-  INDEX_NAME: string;
-}
-
-export async function analyzeRelations(input: AnalyzeRelationsInput, config: MysqlConfig) {
+export async function analyzeRelations(input: AnalyzeRelationsInput) {
+  const { config, pool } = resolveConn(input.profile);
   const db = input.database || config.database;
   if (!db) {
-    throw new Error('No database specified. Pass "database" parameter or set MYSQL_DATABASE.');
+    throw new Error('No database specified. Pass "database" parameter or configure database in the profile.');
   }
-  const pool = getPool();
 
   const relations: Array<{
     from: string;

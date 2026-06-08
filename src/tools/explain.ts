@@ -1,21 +1,21 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 
 export const explainQuerySchema = z.object({
   sql: z.string().describe('SELECT statement to analyze'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type ExplainQueryInput = z.infer<typeof explainQuerySchema>;
 
-export async function explainQuery(input: ExplainQueryInput, _config: MysqlConfig) {
+export async function explainQuery(input: ExplainQueryInput) {
+  const { pool } = resolveConn(input.profile);
   const sql = input.sql.trim();
   const upper = sql.toUpperCase();
   if (!upper.startsWith('SELECT')) {
     throw new Error('explain_query only supports SELECT statements');
   }
 
-  const pool = getPool();
   const [rows] = await pool.query<any[]>(`EXPLAIN ${sql}`);
 
   const analysisLines: string[] = [];

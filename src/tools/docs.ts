@@ -1,20 +1,20 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 
 export const generateSchemaDocSchema = z.object({
   database: z.string().optional().describe('Database name'),
   tables: z.array(z.string()).optional().describe('Specific table names. Omit for all tables.'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type GenerateSchemaDocInput = z.infer<typeof generateSchemaDocSchema>;
 
-export async function generateSchemaDoc(input: GenerateSchemaDocInput, config: MysqlConfig) {
+export async function generateSchemaDoc(input: GenerateSchemaDocInput) {
+  const { config, pool } = resolveConn(input.profile);
   const db = input.database || config.database;
   if (!db) {
-    throw new Error('No database specified. Pass "database" parameter or set MYSQL_DATABASE.');
+    throw new Error('No database specified. Pass "database" parameter or configure database in the profile.');
   }
-  const pool = getPool();
 
   // Get table list
   let tableCondition = 'TABLE_SCHEMA = ?';

@@ -20,9 +20,42 @@ npm run build        # 编译 TypeScript 到 dist/
 
 ## 配置方式
 
-支持两种配置方式：**环境变量** 和 **DSN 连接串**。环境变量优先。
+支持三种配置方式，**优先级**：`profiles.yml` > 环境变量 > DSN 连接串。推荐使用 profiles 文件管理多环境。
 
-### 方式一：环境变量
+### 方式一：Profiles 文件（推荐，支持运行时切换环境）
+
+在 `~/.mcp-mysql/profiles.yml` 中维护多套数据库连接，**会话期间通过 `use_profile` 工具切换，无需重启 Claude Code**。
+
+```yaml
+default: dst-goods-test1
+profiles:
+  dst-goods-test1:
+    host: 172.16.8.30
+    port: 3306
+    user: dev
+    password: "your_password"
+    database: dst_goods
+    readonly: true
+  dst-goods-test2:
+    host: 172.16.8.39
+    port: 13306
+    user: dsttest
+    password: "another_password"
+    database: dst_goods
+    readonly: true
+```
+
+可选字段（每个 profile 内可独立设置）：`port`(默认 3306) / `readonly`(默认 true) / `allowDdl`(默认 false) / `maxRows`(默认 1000) / `queryTimeout`(默认 30000) / `poolSize`(默认 5)
+
+文件路径可通过 `MYSQL_PROFILES_FILE` 环境变量覆盖。
+
+**安全建议**：
+- 文件位于用户目录，不要提交到任何代码仓库
+- Unix/macOS：`chmod 600 ~/.mcp-mysql/profiles.yml` 限制读写权限
+- Windows：通过文件属性 → 安全 限制账户访问
+- 所有工具输出**永远不会返回 password 字段**
+
+### 方式二：环境变量
 
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
@@ -32,7 +65,7 @@ npm run build        # 编译 TypeScript 到 dist/
 | `MYSQL_PASSWORD` | 是* | — | 密码 |
 | `MYSQL_DATABASE` | 否 | — | 默认数据库 |
 
-### 方式二：DSN 连接串
+### 方式三：DSN 连接串
 
 | 变量 | 必填 | 说明 |
 |------|------|------|
@@ -115,6 +148,49 @@ claude mcp remove mysql
 
 ## 工具详解
 
+### 0. Profile 管理工具
+
+使用 profiles.yml 时，可在会话中通过以下工具切换数据库连接，**无需重启 Claude Code**。
+
+#### `list_profiles` — 列出所有可用数据库配置
+
+无参数，返回脱敏后的 profile 列表（不含密码字段），标记当前正在使用的 profile。
+
+**示例：**
+```
+> list_profiles
+
+# 返回：
+# profilesFile: "C:/Users/xxx/.mcp-mysql/profiles.yml"
+# profiles:
+#   - { name: "dst-goods-test1", host: "172.16.8.30", port: 3306, user: "dev", database: "dst_goods", readonly: true, current: true }
+#   - { name: "dst-goods-test2", host: "172.16.8.39", port: 13306, user: "dsttest", database: "dst_goods", readonly: true, current: false }
+```
+
+#### `use_profile` — 切换到指定 profile
+
+切换前会执行 `SELECT 1` 验证连通性。
+
+**参数：**
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `name` | string | 是 | profile 名称 |
+
+**示例：**
+```
+> 切换到 dst-goods-test2
+
+# 等价于：
+use_profile({ name: "dst-goods-test2" })
+```
+
+#### `current_profile` — 查看当前数据库连接
+
+返回当前 profile 的连接信息（不含密码）。
+
+---
+
 ### 1. `query` — 执行 SQL 查询
 
 执行任意 SQL 语句，受安全策略控制。
@@ -125,6 +201,7 @@ claude mcp remove mysql
 |------|------|------|------|
 | `sql` | string | 是 | SQL 语句 |
 | `maxRows` | number | 否 | 覆盖全局 MAX_ROWS |
+| `profile` | string | 否 | 临时使用指定 profile 执行（不改变当前 profile） |
 
 **示例：**
 ```
@@ -354,9 +431,12 @@ Claude Code 会自动选择合适的 MCP 工具来完成任务。
 mcp-mysql-server/
 ├── src/
 │   ├── index.ts              # 入口：McpServer 创建 + 工具注册 + stdio 传输
-│   ├── config.ts             # 配置解析：环境变量 + DSN
-│   ├── connection.ts         # MySQL 连接池管理
+│   ├── config.ts             # 配置解析：profiles.yml + 环境变量 + DSN
+│   ├── connection.ts         # MySQL 多连接池管理（按 profile 缓存）
+│   ├── registry.ts           # 运行时状态：当前 profile + 配置映射
 │   ├── tools/
+│   │   ├── _common.ts        # 工具共用：resolveConn() 按 profile 解析连接
+│   │   ├── profile.ts        # list_profiles / use_profile / current_profile
 │   │   ├── query.ts          # query 工具
 │   │   ├── schema.ts         # list_databases / list_tables / describe_table
 │   │   ├── explain.ts        # explain_query
@@ -391,7 +471,16 @@ mcp-mysql-server/
 ## 常见问题
 
 **Q: 修改配置后不生效？**
-A: 需要重启 Claude Code。MCP 服务器在 Claude Code 启动时加载，配置变更不会热更新。
+A:
+- 修改 `~/.mcp-mysql/profiles.yml` 中已有 profile 的字段，需要重启 Claude Code（启动时加载一次）。
+- 但**切换 profile 不需要重启**，调 `use_profile({ name: "..." })` 即可。
+- 新增 profile 需要重启后才能在 `list_profiles` 里看到。
+
+**Q: 所有数据工具都支持 `profile` 参数吗？**
+A: 是的。`query` / `list_databases` / `list_tables` / `describe_table` / `explain_query` / `generate_schema_doc` / `analyze_relations` / `table_stats` 都接受可选的 `profile` 字段，用于**临时**用其他 profile 查询而不改当前 profile，适合多环境对比。
+
+**Q: 同时设置了 profiles.yml 和环境变量怎么办？**
+A: profiles.yml 优先。只有当 profiles.yml 不存在时才回退到环境变量 / DSN。
 
 **Q: 密码含特殊字符怎么办？**
 A: 使用环境变量方式配置，不要用 DSN。环境变量中的特殊字符不需要额外编码。

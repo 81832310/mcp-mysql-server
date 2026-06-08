@@ -2,98 +2,121 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { loadConfig } from './config.js';
-import { createPool, closePool } from './connection.js';
+import { initRegistry, getCurrentName, getConfigByName } from './registry.js';
+import { closeAllPools, getOrCreatePool } from './connection.js';
 import { querySchema, executeQuery } from './tools/query.js';
-import { listDatabases, listTablesSchema, listTables, describeTableSchema, describeTable } from './tools/schema.js';
+import { listDatabasesSchema, listDatabases, listTablesSchema, listTables, describeTableSchema, describeTable } from './tools/schema.js';
 import { explainQuerySchema, explainQuery } from './tools/explain.js';
 import { generateSchemaDocSchema, generateSchemaDoc } from './tools/docs.js';
 import { analyzeRelationsSchema, analyzeRelations } from './tools/relations.js';
 import { tableStatsSchema, tableStats } from './tools/stats.js';
+import { listProfiles, useProfileSchema, useProfile, currentProfile } from './tools/profile.js';
 
 async function main() {
-  const config = loadConfig();
-  createPool(config);
+  initRegistry();
 
   const server = new McpServer({
     name: 'mcp-mysql-server',
-    version: '1.0.0',
+    version: '1.1.0',
   });
 
-  // query
+  // --- Profile tools ---
+
+  server.tool('list_profiles', 'List all available database profiles (passwords hidden)', {}, async () => {
+    try {
+      const result = await listProfiles();
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
+    }
+  });
+
+  server.tool('use_profile', 'Switch the current database profile (validates connectivity before switching)', useProfileSchema.shape, async (params) => {
+    try {
+      const result = await useProfile(params);
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
+    }
+  });
+
+  server.tool('current_profile', 'Show the current active database profile info', {}, async () => {
+    try {
+      const result = await currentProfile();
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+    } catch (err: any) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
+    }
+  });
+
+  // --- Data tools ---
+
   server.tool('query', 'Execute SQL query (SELECT, SHOW, etc. In readonly mode, only reads are allowed)', querySchema.shape, async (params) => {
     try {
-      const result = await executeQuery(params, config);
+      const result = await executeQuery(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // list_databases
-  server.tool('list_databases', 'List all accessible databases', {}, async () => {
+  server.tool('list_databases', 'List all accessible databases', listDatabasesSchema.shape, async (params) => {
     try {
-      const result = await listDatabases({}, config);
+      const result = await listDatabases(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // list_tables
   server.tool('list_tables', 'List tables in a database with row counts', listTablesSchema.shape, async (params) => {
     try {
-      const result = await listTables(params, config);
+      const result = await listTables(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // describe_table
   server.tool('describe_table', 'Show table structure: columns, types, indexes', describeTableSchema.shape, async (params) => {
     try {
-      const result = await describeTable(params, config);
+      const result = await describeTable(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // explain_query
   server.tool('explain_query', 'Run EXPLAIN on a SELECT query and provide analysis', explainQuerySchema.shape, async (params) => {
     try {
-      const result = await explainQuery(params, config);
+      const result = await explainQuery(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // generate_schema_doc
   server.tool('generate_schema_doc', 'Generate Markdown documentation for database tables', generateSchemaDocSchema.shape, async (params) => {
     try {
-      const result = await generateSchemaDoc(params, config);
+      const result = await generateSchemaDoc(params);
       return { content: [{ type: 'text' as const, text: result.markdown }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // analyze_relations
   server.tool('analyze_relations', 'Analyze table relationships via foreign keys and indexes', analyzeRelationsSchema.shape, async (params) => {
     try {
-      const result = await analyzeRelations(params, config);
+      const result = await analyzeRelations(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
     }
   });
 
-  // table_stats
   server.tool('table_stats', 'Show table statistics: row counts, data/index sizes, update time', tableStatsSchema.shape, async (params) => {
     try {
-      const result = await tableStats(params, config);
+      const result = await tableStats(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     } catch (err: any) {
       return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
@@ -105,11 +128,11 @@ async function main() {
 
   // Graceful shutdown
   process.on('SIGINT', async () => {
-    await closePool();
+    await closeAllPools();
     process.exit(0);
   });
   process.on('SIGTERM', async () => {
-    await closePool();
+    await closeAllPools();
     process.exit(0);
   });
 }

@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 
 export const tableStatsSchema = z.object({
   database: z.string().optional().describe('Database name'),
   table: z.string().optional().describe('Specific table name. Omit for all tables.'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type TableStatsInput = z.infer<typeof tableStatsSchema>;
@@ -16,12 +16,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export async function tableStats(input: TableStatsInput, config: MysqlConfig) {
+export async function tableStats(input: TableStatsInput) {
+  const { config, pool } = resolveConn(input.profile);
   const db = input.database || config.database;
   if (!db) {
-    throw new Error('No database specified. Pass "database" parameter or set MYSQL_DATABASE.');
+    throw new Error('No database specified. Pass "database" parameter or configure database in the profile.');
   }
-  const pool = getPool();
 
   let sql = `
     SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, UPDATE_TIME, TABLE_COMMENT

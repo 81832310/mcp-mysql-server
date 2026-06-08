@@ -1,11 +1,15 @@
 import { z } from 'zod';
-import { getPool } from '../connection.js';
-import type { MysqlConfig } from '../config.js';
+import { resolveConn } from './_common.js';
 
 // --- list_databases ---
 
-export async function listDatabases(_input: unknown, config: MysqlConfig) {
-  const pool = getPool();
+export const listDatabasesSchema = z.object({
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
+});
+export type ListDatabasesInput = z.infer<typeof listDatabasesSchema>;
+
+export async function listDatabases(input: ListDatabasesInput) {
+  const { pool } = resolveConn(input.profile);
   const [rows] = await pool.query('SHOW DATABASES') as [any[], any];
   return rows.map(r => r.Database);
 }
@@ -13,17 +17,18 @@ export async function listDatabases(_input: unknown, config: MysqlConfig) {
 // --- list_tables ---
 
 export const listTablesSchema = z.object({
-  database: z.string().optional().describe('Database name (defaults to configured database)'),
+  database: z.string().optional().describe('Database name (defaults to profile database)'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type ListTablesInput = z.infer<typeof listTablesSchema>;
 
-export async function listTables(input: ListTablesInput, config: MysqlConfig) {
+export async function listTables(input: ListTablesInput) {
+  const { config, pool } = resolveConn(input.profile);
   const db = input.database || config.database;
   if (!db) {
-    throw new Error('No database specified. Pass "database" parameter or set MYSQL_DATABASE.');
+    throw new Error('No database specified. Pass "database" parameter or configure database in the profile.');
   }
-  const pool = getPool();
   const [rows] = await pool.query(
     `SELECT TABLE_NAME, TABLE_COMMENT, ENGINE, TABLE_ROWS
      FROM information_schema.TABLES
@@ -44,16 +49,17 @@ export async function listTables(input: ListTablesInput, config: MysqlConfig) {
 export const describeTableSchema = z.object({
   table: z.string().describe('Table name'),
   database: z.string().optional().describe('Database name'),
+  profile: z.string().optional().describe('Profile name (defaults to current profile)'),
 });
 
 export type DescribeTableInput = z.infer<typeof describeTableSchema>;
 
-export async function describeTable(input: DescribeTableInput, config: MysqlConfig) {
+export async function describeTable(input: DescribeTableInput) {
+  const { config, pool } = resolveConn(input.profile);
   const db = input.database || config.database;
   if (!db) {
-    throw new Error('No database specified. Pass "database" parameter or set MYSQL_DATABASE.');
+    throw new Error('No database specified. Pass "database" parameter or configure database in the profile.');
   }
-  const pool = getPool();
 
   const [colRows] = await pool.query(
     `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, COLUMN_COMMENT
