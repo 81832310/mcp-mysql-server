@@ -1,10 +1,10 @@
-import type { MysqlConfig } from './config.js';
+import type { DbConfig } from './config.js';
 import { loadProfiles, loadConfig, resolveConfig, getProfilesFilePath } from './config.js';
 import { getOrCreatePool } from './connection.js';
 
 interface Registry {
   profileNames: string[];
-  configs: Map<string, MysqlConfig>;
+  configs: Map<string, DbConfig>;
   currentName: string;
 }
 
@@ -12,6 +12,7 @@ let registry: Registry | null = null;
 
 export interface ProfileSummary {
   name: string;
+  type: string;
   host: string;
   port: number;
   user: string;
@@ -24,7 +25,7 @@ function buildRegistry(): Registry {
   const profilesFile = loadProfiles();
 
   if (profilesFile) {
-    const configs = new Map<string, MysqlConfig>();
+    const configs = new Map<string, DbConfig>();
     for (const [name, profile] of Object.entries(profilesFile.profiles)) {
       configs.set(name, resolveConfig(profile));
     }
@@ -38,7 +39,7 @@ function buildRegistry(): Registry {
 
   // Fallback: single anonymous config from env
   const config = loadConfig();
-  const configs = new Map<string, MysqlConfig>();
+  const configs = new Map<string, DbConfig>();
   configs.set('default', config);
   return {
     profileNames: ['default'],
@@ -53,7 +54,7 @@ export function initRegistry(): void {
   getOrCreatePool(registry.currentName, getCurrentConfig());
 }
 
-export function getCurrentConfig(): MysqlConfig {
+export function getCurrentConfig(): DbConfig {
   if (!registry) throw new Error('Registry not initialized. Call initRegistry() first.');
   const config = registry.configs.get(registry.currentName);
   if (!config) throw new Error(`Current profile "${registry.currentName}" not found in configs`);
@@ -70,7 +71,7 @@ export function getCurrentName(): string {
   return registry.currentName;
 }
 
-export function getConfigByName(name: string): MysqlConfig | undefined {
+export function getConfigByName(name: string): DbConfig | undefined {
   if (!registry) throw new Error('Registry not initialized.');
   return registry.configs.get(name);
 }
@@ -92,6 +93,7 @@ export function listProfileSummaries(): ProfileSummary[] {
     const cfg = registry!.configs.get(name)!;
     return {
       name,
+      type: cfg.type,
       host: cfg.host,
       port: cfg.port,
       user: cfg.user,

@@ -1,12 +1,12 @@
-import type { MysqlConfig } from '../config.js';
-import type { Pool } from 'mysql2/promise';
+import type { DbConfig } from '../config.js';
+import type { DbPool } from '../connection.js';
 import { getOrCreatePool } from '../connection.js';
 import { getConfigByName, getCurrentConfig, getCurrentName } from '../registry.js';
 
 export interface ResolvedConn {
   name: string;
-  config: MysqlConfig;
-  pool: Pool;
+  config: DbConfig;
+  pool: DbPool;
 }
 
 export function resolveConn(profile?: string): ResolvedConn {

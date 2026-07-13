@@ -1,4 +1,4 @@
-import type { MysqlConfig } from '../config.js';
+import type { DbConfig } from '../config.js';
 
 const READONLY_KEYWORDS = new Set(['SELECT', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN']);
 const DML_KEYWORDS = new Set(['INSERT', 'UPDATE', 'DELETE']);
@@ -11,7 +11,7 @@ export class SqlGuardError extends Error {
   }
 }
 
-export function checkSql(sql: string, config: MysqlConfig): void {
+export function checkSql(sql: string, config: DbConfig): void {
   const trimmed = sql.trim();
   if (trimmed.length === 0) {
     throw new SqlGuardError('Empty SQL statement');
@@ -58,7 +58,7 @@ export function checkSql(sql: string, config: MysqlConfig): void {
   }
 }
 
-export function addLimit(sql: string, maxRows: number): string {
+export function addLimit(sql: string, maxRows: number, _type?: 'mysql' | 'pg'): string {
   const trimmed = sql.trim();
   const upper = trimmed.toUpperCase();
 

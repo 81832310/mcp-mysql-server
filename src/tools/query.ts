@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { resolveConn } from './_common.js';
+import { dbQuery } from '../connection.js';
 import { checkSql, addLimit } from '../utils/sql-guard.js';
 
 export const querySchema = z.object({
@@ -16,10 +17,10 @@ export async function executeQuery(input: QueryInput) {
   checkSql(sql, config);
 
   const maxRows = input.maxRows ?? config.maxRows;
-  const finalSql = addLimit(sql, maxRows);
+  const finalSql = addLimit(sql, maxRows, config.type);
 
   const start = Date.now();
-  const [rows] = await pool.query({ sql: finalSql, timeout: config.queryTimeout, rowsAsArray: false });
+  const rows = await dbQuery(pool, config.type, finalSql, undefined, config.queryTimeout);
   const executionTime = Date.now() - start;
 
   const data = Array.isArray(rows) ? rows : [rows];

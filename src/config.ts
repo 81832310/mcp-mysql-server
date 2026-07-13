@@ -4,7 +4,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
-export interface MysqlConfig {
+export type DbType = 'mysql' | 'pg';
+
+export interface DbConfig {
+  type: DbType;
   host: string;
   port: number;
   user: string;
@@ -17,12 +20,16 @@ export interface MysqlConfig {
   poolSize: number;
 }
 
+/** @deprecated use DbConfig */
+export type MysqlConfig = DbConfig;
+
 export interface ProfileConfig {
   host: string;
   port?: number;
   user: string;
   password: string;
   database?: string;
+  type?: DbType;
   readonly?: boolean;
   allowDdl?: boolean;
   maxRows?: number;
@@ -36,7 +43,9 @@ export interface ProfilesFile {
 }
 
 export const DEFAULTS = {
-  port: 3306,
+  type: 'mysql' as DbType,
+  mysqlPort: 3306,
+  pgPort: 5432,
   readonly: true,
   allowDdl: false,
   maxRows: 1000,
@@ -55,8 +64,13 @@ function parseInt_(val: string | undefined, fallback: number): number {
   return Number.isNaN(n) ? fallback : n;
 }
 
+function parseDbType(val: string | undefined): DbType {
+  if (val === 'pg' || val === 'postgres' || val === 'postgresql') return 'pg';
+  return 'mysql';
+}
+
 export function getProfilesFilePath(): string {
-  return process.env.MYSQL_PROFILES_FILE || join(homedir(), '.mcp-mysql', 'profiles.yml');
+  return process.env.MYSQL_PROFILES_FILE || process.env.DB_PROFILES_FILE || join(homedir(), '.mcp-mysql', 'profiles.yml');
 }
 
 export function loadProfiles(): ProfilesFile | null {
@@ -86,10 +100,13 @@ export function loadProfiles(): ProfilesFile | null {
   return parsed;
 }
 
-export function resolveConfig(profile: ProfileConfig): MysqlConfig {
+export function resolveConfig(profile: ProfileConfig): DbConfig {
+  const type = profile.type ?? DEFAULTS.type;
+  const defaultPort = type === 'pg' ? DEFAULTS.pgPort : DEFAULTS.mysqlPort;
   return {
+    type,
     host: profile.host,
-    port: profile.port ?? DEFAULTS.port,
+    port: profile.port ?? defaultPort,
     user: profile.user,
     password: profile.password,
     database: profile.database,
@@ -101,13 +118,30 @@ export function resolveConfig(profile: ProfileConfig): MysqlConfig {
   };
 }
 
-export function loadConfig(): MysqlConfig {
+function detectTypeFromEnv(): DbType {
+  const hasPg = !!(process.env.PG_HOST || process.env.PG_DSN || process.env.PG_USER);
+  const hasMysql = !!(process.env.MYSQL_HOST || process.env.MYSQL_DSN || process.env.MYSQL_USER);
+  if (hasPg && !hasMysql) return 'pg';
+  return parseDbType(process.env.DB_TYPE);
+}
+
+export function loadConfig(): DbConfig {
   const env = process.env;
+  const type = detectTypeFromEnv();
+
+  if (type === 'pg') {
+    return loadPgConfig(env);
+  }
+  return loadMysqlConfig(env);
+}
+
+function loadMysqlConfig(env: typeof process.env): DbConfig {
   const dsn = env.MYSQL_DSN;
 
   if (dsn) {
     const url = new URL(dsn);
     return {
+      type: 'mysql',
       host: url.hostname || '127.0.0.1',
       port: url.port ? Number.parseInt(url.port, 10) : 3306,
       user: decodeURIComponent(url.username),
@@ -131,11 +165,56 @@ export function loadConfig(): MysqlConfig {
   }
 
   return {
+    type: 'mysql',
     host,
     port,
     user,
     password,
     database: env.MYSQL_DATABASE || undefined,
+    readonly: parseBool(env.READONLY, true),
+    allowDdl: parseBool(env.ALLOW_DDL, false),
+    maxRows: parseInt_(env.MAX_ROWS, 1000),
+    queryTimeout: parseInt_(env.QUERY_TIMEOUT, 30000),
+    poolSize: parseInt_(env.POOL_SIZE, 5),
+  };
+}
+
+function loadPgConfig(env: typeof process.env): DbConfig {
+  const dsn = env.PG_DSN;
+
+  if (dsn) {
+    const url = new URL(dsn);
+    return {
+      type: 'pg',
+      host: url.hostname || '127.0.0.1',
+      port: url.port ? Number.parseInt(url.port, 10) : 5432,
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+      database: url.pathname.slice(1) || undefined,
+      readonly: parseBool(env.READONLY, true),
+      allowDdl: parseBool(env.ALLOW_DDL, false),
+      maxRows: parseInt_(env.MAX_ROWS, 1000),
+      queryTimeout: parseInt_(env.QUERY_TIMEOUT, 30000),
+      poolSize: parseInt_(env.POOL_SIZE, 5),
+    };
+  }
+
+  const host = env.PG_HOST || '127.0.0.1';
+  const port = parseInt_(env.PG_PORT, 5432);
+  const user = env.PG_USER;
+  const password = env.PG_PASSWORD;
+
+  if (!user || !password) {
+    throw new Error('Missing PostgreSQL credentials: set PG_USER and PG_PASSWORD (or PG_DSN), or create ~/.mcp-mysql/profiles.yml');
+  }
+
+  return {
+    type: 'pg',
+    host,
+    port,
+    user,
+    password,
+    database: env.PG_DATABASE || undefined,
     readonly: parseBool(env.READONLY, true),
     allowDdl: parseBool(env.ALLOW_DDL, false),
     maxRows: parseInt_(env.MAX_ROWS, 1000),

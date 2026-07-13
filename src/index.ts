@@ -17,12 +17,12 @@ async function main() {
 
   const server = new McpServer({
     name: 'mcp-mysql-server',
-    version: '1.1.0',
+    version: '1.3.0',
   });
 
   // --- Profile tools ---
 
-  server.tool('list_profiles', 'List all available database profiles (passwords hidden)', {}, async () => {
+  server.tool('list_profiles', 'List all available database profiles (MySQL and PostgreSQL, passwords hidden)', {}, async () => {
     try {
       const result = await listProfiles();
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -31,7 +31,7 @@ async function main() {
     }
   });
 
-  server.tool('use_profile', 'Switch the current database profile (validates connectivity before switching)', useProfileSchema.shape, async (params) => {
+  server.tool('use_profile', 'Switch the current database profile (validates connectivity before switching). Supports MySQL and PostgreSQL.', useProfileSchema.shape, async (params) => {
     try {
       const result = await useProfile(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -40,7 +40,7 @@ async function main() {
     }
   });
 
-  server.tool('current_profile', 'Show the current active database profile info', {}, async () => {
+  server.tool('current_profile', 'Show the current active database profile info (type, host, port, user, database)', {}, async () => {
     try {
       const result = await currentProfile();
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -51,7 +51,7 @@ async function main() {
 
   // --- Data tools ---
 
-  server.tool('query', 'Execute SQL query (SELECT, SHOW, etc. In readonly mode, only reads are allowed)', querySchema.shape, async (params) => {
+  server.tool('query', 'Execute SQL query on MySQL or PostgreSQL (SELECT, SHOW, etc. In readonly mode, only reads are allowed)', querySchema.shape, async (params) => {
     try {
       const result = await executeQuery(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -60,7 +60,7 @@ async function main() {
     }
   });
 
-  server.tool('list_databases', 'List all accessible databases', listDatabasesSchema.shape, async (params) => {
+  server.tool('list_databases', 'List all accessible databases (MySQL) or schemas (PostgreSQL)', listDatabasesSchema.shape, async (params) => {
     try {
       const result = await listDatabases(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -69,7 +69,7 @@ async function main() {
     }
   });
 
-  server.tool('list_tables', 'List tables in a database with row counts', listTablesSchema.shape, async (params) => {
+  server.tool('list_tables', 'List tables in a database (MySQL) or schema (PostgreSQL, defaults to public) with row counts', listTablesSchema.shape, async (params) => {
     try {
       const result = await listTables(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -78,7 +78,7 @@ async function main() {
     }
   });
 
-  server.tool('describe_table', 'Show table structure: columns, types, indexes', describeTableSchema.shape, async (params) => {
+  server.tool('describe_table', 'Show table structure: columns, types, indexes. For PostgreSQL, "database" param is the schema name (defaults to public).', describeTableSchema.shape, async (params) => {
     try {
       const result = await describeTable(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -87,7 +87,7 @@ async function main() {
     }
   });
 
-  server.tool('explain_query', 'Run EXPLAIN on a SELECT query and provide analysis', explainQuerySchema.shape, async (params) => {
+  server.tool('explain_query', 'Run EXPLAIN on a SELECT query and provide analysis (MySQL/PostgreSQL)', explainQuerySchema.shape, async (params) => {
     try {
       const result = await explainQuery(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -96,7 +96,7 @@ async function main() {
     }
   });
 
-  server.tool('generate_schema_doc', 'Generate Markdown documentation for database tables', generateSchemaDocSchema.shape, async (params) => {
+  server.tool('generate_schema_doc', 'Generate Markdown documentation for database tables (MySQL/PostgreSQL)', generateSchemaDocSchema.shape, async (params) => {
     try {
       const result = await generateSchemaDoc(params);
       return { content: [{ type: 'text' as const, text: result.markdown }] };
@@ -105,7 +105,7 @@ async function main() {
     }
   });
 
-  server.tool('analyze_relations', 'Analyze table relationships via foreign keys and indexes', analyzeRelationsSchema.shape, async (params) => {
+  server.tool('analyze_relations', 'Analyze table relationships via foreign keys and indexes (MySQL/PostgreSQL)', analyzeRelationsSchema.shape, async (params) => {
     try {
       const result = await analyzeRelations(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -114,7 +114,7 @@ async function main() {
     }
   });
 
-  server.tool('table_stats', 'Show table statistics: row counts, data/index sizes, update time', tableStatsSchema.shape, async (params) => {
+  server.tool('table_stats', 'Show table statistics: row counts, data/index sizes (MySQL/PostgreSQL)', tableStatsSchema.shape, async (params) => {
     try {
       const result = await tableStats(params);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };

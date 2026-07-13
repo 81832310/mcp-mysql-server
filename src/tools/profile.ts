@@ -6,7 +6,7 @@ import {
   getConfigByName,
   getProfilesFilePathInfo,
 } from '../registry.js';
-import { getOrCreatePool } from '../connection.js';
+import { getOrCreatePool, dbQuery } from '../connection.js';
 
 // --- list_profiles ---
 
@@ -34,7 +34,7 @@ export async function useProfile(input: UseProfileInput) {
   // Connectivity check before switching
   const pool = getOrCreatePool(input.name, config);
   try {
-    await pool.query('SELECT 1');
+    await dbQuery(pool, config.type, 'SELECT 1');
   } catch (err: any) {
     throw new Error(`Failed to connect with profile "${input.name}": ${err.message}`);
   }
@@ -43,6 +43,7 @@ export async function useProfile(input: UseProfileInput) {
 
   return {
     name: input.name,
+    type: config.type,
     host: config.host,
     port: config.port,
     user: config.user,
@@ -59,6 +60,7 @@ export async function currentProfile() {
   const config = getConfigByName(name)!;
   return {
     name,
+    type: config.type,
     host: config.host,
     port: config.port,
     user: config.user,

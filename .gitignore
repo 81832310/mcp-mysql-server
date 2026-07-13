@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.js.map
+.idea/
+*.tgz
+test-pg*.mjs
+test-pg-profiles.yml
